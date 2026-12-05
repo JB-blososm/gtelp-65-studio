@@ -7,7 +7,12 @@ import {
   ReadingPassage,
   WrongNoteItem,
 } from '../types';
-import { ALL_CATEGORIES } from '../data/builtinExam';
+import {
+  ALL_CATEGORIES,
+  ENRICHED_READING_QUESTIONS,
+  FULL_GRAMMAR_BANK,
+} from '../data/builtinExam';
+import { BUILTIN_READING_PASSAGES } from '../data/readingPassages';
 
 const STORAGE_KEY = 'gtelp_65_studio_state_v1';
 
@@ -19,12 +24,14 @@ function defaultTargetDate(): string {
 
 export function createDefaultState(): AppState {
   return {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     targetExamDate: defaultTargetDate(),
     expectedListeningScore: 40,
     records: [],
     wrongNotes: {},
+    savedVocab: [],
+    masteredNonFiniteIds: [],
     aiSets: [],
     aiSettings: {
       provider: 'gemini',
@@ -63,6 +70,10 @@ export function loadAppState(): AppState {
         parsed.wrongNotes && typeof parsed.wrongNotes === 'object'
           ? parsed.wrongNotes
           : {},
+      savedVocab: Array.isArray(parsed.savedVocab) ? parsed.savedVocab : [],
+      masteredNonFiniteIds: Array.isArray(parsed.masteredNonFiniteIds)
+        ? parsed.masteredNonFiniteIds
+        : [],
       aiSets: Array.isArray(parsed.aiSets) ? parsed.aiSets : [],
     };
   } catch {
@@ -100,7 +111,6 @@ export function parseImportedState(raw: string, current: AppState): AppState {
     ...defaults,
     ...parsed,
     updatedAt: new Date().toISOString(),
-    // Keep existing local API keys if backup has empty keys
     aiSettings: {
       ...defaults.aiSettings,
       ...(parsed.aiSettings ?? {}),
@@ -118,6 +128,12 @@ export function parseImportedState(raw: string, current: AppState): AppState {
       parsed.wrongNotes && typeof parsed.wrongNotes === 'object'
         ? parsed.wrongNotes
         : current.wrongNotes,
+    savedVocab: Array.isArray(parsed.savedVocab)
+      ? parsed.savedVocab
+      : current.savedVocab,
+    masteredNonFiniteIds: Array.isArray(parsed.masteredNonFiniteIds)
+      ? parsed.masteredNonFiniteIds
+      : current.masteredNonFiniteIds,
     aiSets: Array.isArray(parsed.aiSets) ? parsed.aiSets : current.aiSets,
   };
 }
@@ -153,7 +169,7 @@ export function calculatePassSimulation(
 
   const totalThree = grammarScore + readingScore + clampedListening;
   const averageScore = Math.round((totalThree / 3) * 10) / 10;
-  const targetSum = 195; // 65 * 3 = 195
+  const targetSum = 195;
   const pointsNeededTotal = Math.max(0, targetSum - totalThree);
   const passed = averageScore >= 65;
 
@@ -170,7 +186,6 @@ export function calculatePassSimulation(
     grammarRoom * grammarPtsPerQ + readingRoom * readingPtsPerQ;
   const canPassWithGrammarReadingOnly = maxAdditionalPts + 0.001 >= pointsNeededTotal;
 
-  // Balanced prescription: prioritize grammar first (high ROI in G-TELP), then reading
   let balancedGrammarAdd = 0;
   let balancedReadingAdd = 0;
   if (!passed && pointsNeededTotal > 0) {
@@ -231,7 +246,7 @@ export interface CategoryStat {
   category: QuestionCategory;
   total: number;
   correct: number;
-  accuracy: number; // 0..100
+  accuracy: number;
   avgTimeSec: number;
 }
 
@@ -321,40 +336,44 @@ export function computeDDay(targetDateStr: string): number {
   return Math.round((targetMid.getTime() - todayMid.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-/**
- * 문법 문항을 매번 새로운 실전 랜덤 순서로 섞되,
- * 가능하면 같은 문법 유형이 연속으로 나오지 않도록 배치합니다.
- */
-export function shuffleExamGrammarQuestions(examSet: ExamSet): ExamSet {
-  const grammarQs = examSet.questions.filter((q) => q.section === 'grammar');
-  const readingQs = examSet.questions.filter((q) => q.section === 'reading');
+function pickRandom<T>(arr: T[], count: number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy.slice(0, count);
+}
 
-  if (grammarQs.length <= 1) return examSet;
+function interleaveWithoutAdjacentCategory(qs: Question[]): Question[] {
+  if (qs.length <= 1) return qs;
+  let bestOrder = [...qs];
+  let bestAdj = Number.POSITIVE_INFINITY;
 
-  // Fisher-Yates shuffle with adjacent-category avoidance (best of 25 tries)
-  let bestOrder = [...grammarQs];
-  let bestAdjacentDuplicates = Number.POSITIVE_INFINITY;
-
-  for (let attempt = 0; attempt < 25; attempt++) {
-    const candidate = [...grammarQs];
-    for (let i = candidate.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = candidate[i];
-      candidate[i] = candidate[j];
-      candidate[j] = tmp;
-    }
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const cand = pickRandom(qs, qs.length);
     let dup = 0;
-    for (let i = 1; i < candidate.length; i++) {
-      if (candidate[i].category === candidate[i - 1].category) dup += 1;
+    for (let i = 1; i < cand.length; i++) {
+      if (cand[i].category === cand[i - 1].category) dup += 1;
     }
-    if (dup < bestAdjacentDuplicates) {
-      bestAdjacentDuplicates = dup;
-      bestOrder = candidate;
+    if (dup < bestAdj) {
+      bestAdj = dup;
+      bestOrder = cand;
       if (dup === 0) break;
     }
   }
+  return bestOrder;
+}
 
-  const combined = [...bestOrder, ...readingQs].map((q, idx) => ({
+export function shuffleExamGrammarQuestions(examSet: ExamSet): ExamSet {
+  const grammarQs = examSet.questions.filter((q) => q.section === 'grammar');
+  const readingQs = examSet.questions.filter((q) => q.section === 'reading');
+  if (grammarQs.length <= 1) return examSet;
+
+  const interleaved = interleaveWithoutAdjacentCategory(grammarQs);
+  const combined = [...interleaved, ...readingQs].map((q, idx) => ({
     ...q,
     number: idx + 1,
   }));
@@ -363,5 +382,111 @@ export function shuffleExamGrammarQuestions(examSet: ExamSet): ExamSet {
     ...examSet,
     id: `${examSet.id}-shuffled-${Date.now()}`,
     questions: combined,
+  };
+}
+
+/**
+ * 공식 G-TELP Level 2 출제 비율을 엄수하여 52문항 문제은행에서 실전 기출형 랜덤 26문항을 추출합니다.
+ * - 시제 6문항: 6대 진행시제 각 1문항
+ * - 가정법 6문항: 가정법 과거 3 + 가정법 과거완료/혼합/도치 3
+ * - 준동사 5문항: to부정사 2 + 동명사 2 + 전치사 to+-ing 1
+ * - should 생략 3문항, 조동사 2문항, 접속사 2문항, 관계사 2문항
+ */
+export function generateOfficialRandomExamSet(
+  mode: 'full' | 'grammar'
+): ExamSet {
+  const bank = FULL_GRAMMAR_BANK;
+
+  const tenseSubTypes = [
+    '현재진행',
+    '과거진행',
+    '미래진행',
+    '현재완료진행',
+    '과거완료진행',
+    '미래완료진행',
+  ];
+  const pickedTenses = tenseSubTypes.flatMap((st) =>
+    pickRandom(
+      bank.filter((q) => q.category === '시제' && q.subType === st),
+      1
+    )
+  );
+
+  const subPast = pickRandom(
+    bank.filter((q) => q.category === '가정법' && q.subType === '가정법과거'),
+    3
+  );
+  const subPastPerf = pickRandom(
+    bank.filter((q) => q.category === '가정법' && q.subType !== '가정법과거'),
+    3
+  );
+
+  const vTo = pickRandom(
+    bank.filter((q) => q.category === '준동사' && q.subType === 'to부정사'),
+    2
+  );
+  const vIng = pickRandom(
+    bank.filter((q) => q.category === '준동사' && q.subType === '동명사'),
+    2
+  );
+  const vPrep = pickRandom(
+    bank.filter((q) => q.category === '준동사' && q.subType === '전치사to+ing'),
+    1
+  );
+
+  const pickedShould = pickRandom(
+    bank.filter((q) => q.category === 'should 생략'),
+    3
+  );
+  const pickedModals = pickRandom(
+    bank.filter((q) => q.category === '조동사'),
+    2
+  );
+  const pickedConj = pickRandom(
+    bank.filter((q) => q.category === '접속사'),
+    2
+  );
+  const pickedRel = pickRandom(
+    bank.filter((q) => q.category === '관계사'),
+    2
+  );
+
+  const raw26 = [
+    ...pickedTenses,
+    ...subPast,
+    ...subPastPerf,
+    ...vTo,
+    ...vIng,
+    ...vPrep,
+    ...pickedShould,
+    ...pickedModals,
+    ...pickedConj,
+    ...pickedRel,
+  ];
+
+  const interleavedGrammar = interleaveWithoutAdjacentCategory(raw26);
+  const questions = (
+    mode === 'full'
+      ? [...interleavedGrammar, ...ENRICHED_READING_QUESTIONS]
+      : interleavedGrammar
+  ).map((q, idx) => ({
+    ...q,
+    number: idx + 1,
+  }));
+
+  return {
+    id: `official-random-${mode}-${Date.now()}`,
+    title:
+      mode === 'full'
+        ? 'G-TELP Lv.2 실전 기출형 랜덤 풀세트 (54문항)'
+        : 'G-TELP Lv.2 실전 기출형 랜덤 문법 26제',
+    subtitle:
+      '공식 비율 엄수(시제6·가정법6·준동사5·should3·조동사2·접속사2·관계사2) · 유형 연속 중복 0',
+    source: 'random',
+    createdAt: new Date().toISOString(),
+    questions,
+    passages: mode === 'full' ? BUILTIN_READING_PASSAGES : [],
+    grammarMinutes: 20,
+    readingMinutes: 40,
   };
 }

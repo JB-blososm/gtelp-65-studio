@@ -7,7 +7,7 @@ import {
 } from '../types';
 
 export interface AiGenerationRequest {
-  mode: 'sniper' | 'custom';
+  mode: 'sniper' | 'custom' | 'official_grammar_26';
   title: string;
   categories: QuestionCategory[];
   questionCount: number;
@@ -24,7 +24,9 @@ interface RawAiQuestion {
   choices?: string[];
   answerIndex?: number;
   formulaRule?: string;
+  clueWords?: string;
   explanation?: string;
+  distractorAnalysis?: string;
   translation?: string;
 }
 
@@ -56,17 +58,34 @@ const VALID_CATEGORIES: QuestionCategory[] = [
 ];
 
 function buildPrompt(req: AiGenerationRequest): string {
+  const officialQuotaRule =
+    req.mode === 'official_grammar_26'
+      ? `STRICT OFFICIAL G-TELP LEVEL 2 GRAMMAR QUOTA (26 questions total, interleaved with NO two adjacent questions sharing the same category, including 4-6 A/B dialogue questions):
+- 시제: EXACTLY 6 questions (1 Present Progressive, 1 Past Progressive, 1 Future Progressive, 1 Present Perfect Progressive, 1 Past Perfect Progressive, 1 Future Perfect Progressive)
+- 가정법: EXACTLY 6 questions (3 Subjunctive Past, 3 Subjunctive Past Perfect / Mixed / Inversion)
+- 준동사: EXACTLY 5 questions (balanced to-infinitive vs gerund -ing + preposition to + -ing)
+- should 생략: EXACTLY 3 questions (recommend/insist/demand/imperative/essential that + S + V원형)
+- 조동사: EXACTLY 2 questions (contextual modal + past deduction/regret have p.p.)
+- 접속사: EXACTLY 2 questions (conjunction vs preposition + conjunctive adverb)
+- 관계사: EXACTLY 2 questions (relative pronouns who/whose/which/what or relative adverb where)`
+      : `Create exactly ${req.questionCount} original G-TELP Level 2 practice questions.
+Target focus categories: ${req.categories.join(', ')}.
+Interleave categories randomly so no two consecutive questions share the same category.`;
+
   const readingNote = req.includeReadingPassage
     ? `Include 1 authentic G-TELP Level 2 reading passage (3 paragraphs, each paragraph as an array of 2-3 individual English sentences, with **bold** around 1-2 synonym target words) and attach reading/synonym questions to it using passageId "ai-p1".`
-    : `Focus strictly on G-TELP Level 2 Grammar single-sentence fill-in-the-blank questions (passages can be an empty array []).`;
+    : `Focus strictly on G-TELP Level 2 Grammar fill-in-the-blank questions (passages must be an empty array []). Include realistic G-TELP workplace/academic contexts and occasional A:/B: short dialogues.`;
 
-  return `You are an expert G-TELP Level 2 exam author for Korean test takers aiming for 65+ points.
-Create exactly ${req.questionCount} original G-TELP Level 2 practice questions.
-Target focus categories: ${req.categories.join(', ')}.
-Difficulty: ${req.difficulty === 'intensive' ? 'Intensive (high-frequency trap patterns)' : 'Standard real-exam G-TELP Lv.2'}.
+  return `You are an expert G-TELP Level 2 official exam author for Korean test takers aiming for 65+ points.
+${officialQuotaRule}
+Difficulty: ${
+    req.difficulty === 'intensive'
+      ? 'Intensive real-exam trap patterns'
+      : 'Authentic official G-TELP Level 2 difficulty'
+  }.
 ${readingNote}
 
-Return ONLY valid JSON matching this exact schema (no markdown code fences, no commentary):
+Return ONLY valid JSON matching this exact schema (no markdown fences, no commentary):
 {
   "title": "${req.title}",
   "passages": [
@@ -84,12 +103,14 @@ Return ONLY valid JSON matching this exact schema (no markdown code fences, no c
       "section": "grammar",
       "category": "시제",
       "passageId": null,
-      "prompt": "English question with ________ blank or reading question prompt",
+      "prompt": "English question with ________ blank",
       "targetWord": null,
       "choices": ["Option A", "Option B", "Option C", "Option D"],
       "answerIndex": 0,
       "formulaRule": "핵심 공식 1줄 요약 (한국어)",
-      "explanation": "상세 한국어 공식 해설 및 오답 소거 근거 (2-3문장)",
+      "clueWords": "문장 내 정답 결정 단서 표현 (예: By next Friday + for 3 weeks)",
+      "explanation": "정답이 되는 문법적·논리적 근거 상세 분석 (한국어 2-3문장)",
+      "distractorAnalysis": "(B) ... 불가 / (C) ... 시제 불일치 / (D) ... 품사 오류 등 모든 오답 소거 근거 (한국어)",
       "translation": "자연스러운 한국어 해석"
     }
   ]
@@ -99,7 +120,7 @@ Rules:
 - "category" MUST be one of: ${VALID_CATEGORIES.join(', ')}.
 - "choices" MUST contain exactly 4 distinct strings.
 - "answerIndex" MUST be integer 0, 1, 2, or 3 matching the single unambiguously correct choice.
-- "formulaRule", "explanation", and "translation" MUST be written in clear, accurate Korean.`;
+- "formulaRule", "clueWords", "explanation", "distractorAnalysis", and "translation" MUST be detailed and written in accurate Korean.`;
 }
 
 function extractJsonText(rawText: string): string {
@@ -285,7 +306,11 @@ export async function generateAiExamSet(
       choices: paddedChoices,
       answerIndex: ansIdx,
       formulaRule: String(q.formulaRule || `${category} 핵심 공식 적용`),
+      clueWords: q.clueWords ? String(q.clueWords) : undefined,
       explanation: String(q.explanation || '공식 해설을 참고해 정답을 확인하세요.'),
+      distractorAnalysis: q.distractorAnalysis
+        ? String(q.distractorAnalysis)
+        : undefined,
       translation: String(q.translation || ''),
     };
   });
@@ -298,12 +323,19 @@ export async function generateAiExamSet(
     title: parsed.title || req.title,
     subtitle: `${
       settings.provider === 'gemini' ? 'Gemini' : 'OpenAI'
-    } 맞춤 생성 · ${req.categories.slice(0, 3).join(', ')} (${questions.length}문항)`,
+    } 맞춤 생성 · ${
+      req.mode === 'official_grammar_26'
+        ? '공식 기출 비율 26문항'
+        : `${req.categories.slice(0, 3).join(', ')} (${questions.length}문항)`
+    }`,
     source: 'ai',
     createdAt: new Date().toISOString(),
     questions,
     passages,
-    grammarMinutes: Math.max(5, Math.ceil(grammarCount * 0.9)),
+    grammarMinutes:
+      req.mode === 'official_grammar_26'
+        ? 20
+        : Math.max(5, Math.ceil(grammarCount * 0.9)),
     readingMinutes: Math.max(5, Math.ceil(readingCount * 1.5)),
   };
 }
