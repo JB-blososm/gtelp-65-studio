@@ -218,9 +218,19 @@ export const WrongNoteView: React.FC<WrongNoteViewProps> = ({
                   <div>
                     <span className="formula-pill">{q.formulaRule}</span>
                   </div>
+                  {q.clueWords && (
+                    <div style={{ fontSize: '0.84rem', color: '#1e3a8a', fontWeight: 600 }}>
+                      <strong>정답 근거 단서:</strong> {q.clueWords}
+                    </div>
+                  )}
                   <div style={{ fontSize: '0.88rem', color: '#334155' }}>
                     {q.explanation}
                   </div>
+                  {q.distractorAnalysis && (
+                    <div style={{ fontSize: '0.84rem', color: '#991b1b' }}>
+                      <strong>오답 소거:</strong> {q.distractorAnalysis}
+                    </div>
+                  )}
                   {q.translation && (
                     <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
                       <strong>해석:</strong> {q.translation}

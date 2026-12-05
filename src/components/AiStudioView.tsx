@@ -44,9 +44,9 @@ export const AiStudioView: React.FC<AiStudioViewProps> = ({
   );
   const [includeReading, setIncludeReading] = useState<boolean>(false);
   const [customTitle, setCustomTitle] = useState<string>('');
-  const [loadingMode, setLoadingMode] = useState<'sniper' | 'custom' | null>(
-    null
-  );
+  const [loadingMode, setLoadingMode] = useState<
+    'sniper' | 'custom' | 'official_grammar_26' | null
+  >(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const hasApiKey =
@@ -77,6 +77,27 @@ export const AiStudioView: React.FC<AiStudioViewProps> = ({
         questionCount: 10,
         includeReadingPassage: hasReadingWeak,
         difficulty: 'intensive',
+      });
+      onAddAiSet(set);
+      onLaunchSet(set);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '문제 생성 중 오류가 발생했습니다.');
+    } finally {
+      setLoadingMode(null);
+    }
+  };
+
+  const runOfficialGrammar26 = async () => {
+    setErrorMsg(null);
+    setLoadingMode('official_grammar_26');
+    try {
+      const set = await generateAiExamSet(state.aiSettings, {
+        mode: 'official_grammar_26',
+        title: `AI 공식 비율 문법 실전 26제 (${new Date().toLocaleDateString('ko-KR')})`,
+        categories: [...GRAMMAR_CATEGORIES],
+        questionCount: 26,
+        includeReadingPassage: false,
+        difficulty: 'standard',
       });
       onAddAiSet(set);
       onLaunchSet(set);
@@ -176,17 +197,33 @@ export const AiStudioView: React.FC<AiStudioViewProps> = ({
               집중 공략하는 10문항 실전 함정 세트를 즉시 생성하고 CBT로 실행합니다.
             </p>
           </div>
-          <button
-            className="btn btn-emerald"
-            disabled={loadingMode !== null}
-            onClick={runSniperGeneration}
-            style={{ minWidth: 210 }}
-          >
-            <Zap size={16} />
-            {loadingMode === 'sniper'
-              ? '취약 세트 생성 중...'
-              : '원클릭 취약 저격 10제 생성'}
-          </button>
+          <div className="row-wrap">
+            <button
+              className="btn btn-emerald"
+              disabled={loadingMode !== null}
+              onClick={runSniperGeneration}
+            >
+              <Zap size={16} />
+              {loadingMode === 'sniper'
+                ? '취약 세트 생성 중...'
+                : '원클릭 취약 저격 10제'}
+            </button>
+            <button
+              className="btn btn-secondary"
+              style={{
+                background: 'rgba(255,255,255,0.16)',
+                color: '#fff',
+                borderColor: 'rgba(255,255,255,0.32)',
+              }}
+              disabled={loadingMode !== null}
+              onClick={runOfficialGrammar26}
+            >
+              <Sparkles size={16} />
+              {loadingMode === 'official_grammar_26'
+                ? '공식 26제 출제 중...'
+                : '공식 비율 AI 문법 26제 풀세트'}
+            </button>
+          </div>
         </div>
       </section>
 

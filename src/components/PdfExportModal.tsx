@@ -162,7 +162,17 @@ function buildStandaloneHtml(
               )}</strong> · <span class="cat-tag">${escapeHtml(q.category)}</span>
             </div>
             <div class="exp-rule">공식: ${escapeHtml(q.formulaRule)}</div>
+            ${
+              q.clueWords
+                ? `<div class="exp-rule" style="color:#1e3a8a;">근거 단서: ${escapeHtml(q.clueWords)}</div>`
+                : ''
+            }
             <div class="exp-body">${escapeHtml(q.explanation)}</div>
+            ${
+              q.distractorAnalysis
+                ? `<div class="exp-trans" style="color:#991b1b;">오답 소거: ${escapeHtml(q.distractorAnalysis)}</div>`
+                : ''
+            }
             ${
               q.translation
                 ? `<div class="exp-trans">해석: ${escapeHtml(q.translation)}</div>`
@@ -600,7 +610,17 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
                   · <span className="ps-exp-cat">{q.category}</span>
                 </div>
                 <div className="ps-exp-rule">핵심 공식: {q.formulaRule}</div>
+                {q.clueWords && (
+                  <div className="ps-exp-rule" style={{ color: '#1e3a8a' }}>
+                    정답 근거 단서: {q.clueWords}
+                  </div>
+                )}
                 <div className="ps-exp-body">{q.explanation}</div>
+                {q.distractorAnalysis && (
+                  <div className="ps-exp-trans" style={{ color: '#991b1b' }}>
+                    오답 소거 분석: {q.distractorAnalysis}
+                  </div>
+                )}
                 {q.translation && (
                   <div className="ps-exp-trans">해석: {q.translation}</div>
                 )}

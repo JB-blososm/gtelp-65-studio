@@ -14,7 +14,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { AppState, ExamSet } from '../types';
-import { BUILTIN_EXAM_SET } from '../data/builtinExam';
+import {
+  BUILTIN_EXAM_SET,
+  OFFICIAL_GRAMMAR_QUOTA,
+} from '../data/builtinExam';
 import {
   calculatePassSimulation,
   computeCategoryStats,
@@ -30,7 +33,9 @@ interface DashboardViewProps {
     mode: 'full' | 'grammar' | 'reading',
     shuffleGrammar?: boolean
   ) => void;
+  onStartOfficialRandom: (mode: 'full' | 'grammar') => void;
   onOpenPdfExport: (examSet: ExamSet) => void;
+  onGoToVocab: () => void;
   onGoToAiSniper: () => void;
   onGoToWrongNotes: () => void;
 }
@@ -40,7 +45,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateTargetDate,
   onUpdateExpectedListening,
   onStartExam,
+  onStartOfficialRandom,
   onOpenPdfExport,
+  onGoToVocab,
   onGoToAiSniper,
   onGoToWrongNotes,
 }) => {
@@ -146,24 +153,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="row-wrap">
           <button
             className="btn btn-emerald"
+            onClick={() => onStartOfficialRandom('full')}
+          >
+            <RefreshCw size={16} /> 기출 비율 랜덤 풀세트 (54문항 · 60분)
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={() => onStartOfficialRandom('grammar')}
+            title="52문항 문제은행에서 공식 비율(시제6·가정법6·준동사5·should3·조동사2·접속사2·관계사2)로 매회 새 26문항 출제"
+          >
+            <Zap size={16} /> 기출 비율 랜덤 문법 26제 (20분)
+          </button>
+          <button
+            className="btn btn-secondary"
+            style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
             onClick={() => onStartExam(BUILTIN_EXAM_SET, 'full', false)}
           >
-            <Play size={16} /> 실전 모의고사 1회 풀세트 (54문항 · 60분)
-          </button>
-          <button
-            className="btn btn-secondary"
-            style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
-            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'grammar', false)}
-          >
-            <Zap size={16} /> 문법 26문항만 (20분)
-          </button>
-          <button
-            className="btn btn-secondary"
-            style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
-            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'grammar', true)}
-            title="문법 26문항을 매번 새로운 랜덤 순서로 섞어 풉니다"
-          >
-            <RefreshCw size={15} /> 문법 랜덤 셔플
+            <Play size={15} /> 기본 1회차 고정 풀세트
           </button>
           <button
             className="btn btn-secondary"
@@ -182,10 +188,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             className="btn btn-secondary"
             style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
+            onClick={onGoToVocab}
+          >
+            단어장 · 준동사 ({state.savedVocab.length})
+          </button>
+          <button
+            className="btn btn-secondary"
+            style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
             onClick={onGoToWrongNotes}
           >
-            오답노트 ({unresolvedWrongCount}문항)
+            오답노트 ({unresolvedWrongCount})
           </button>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+            paddingTop: 10,
+            borderTop: '1px solid rgba(255,255,255,0.14)',
+            fontSize: '0.78rem',
+            color: '#cbd5e1',
+          }}
+        >
+          <strong style={{ color: '#fff' }}>공식 문법 26문항 출제 비율 엄수:</strong>
+          {(Object.entries(OFFICIAL_GRAMMAR_QUOTA) as Array<[string, number]>).map(
+            ([cat, cnt]) => (
+              <span
+                key={cat}
+                style={{
+                  background: 'rgba(255,255,255,0.12)',
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                }}
+              >
+                {cat} {cnt}
+              </span>
+            )
+          )}
         </div>
       </section>
 

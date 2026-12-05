@@ -14,6 +14,7 @@ import {
   Highlighter,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   X,
   XCircle,
@@ -24,8 +25,10 @@ import {
   Question,
   QuestionAttempt,
   ReadingPassage,
+  SavedVocabItem,
 } from '../types';
 import { calculatePassSimulation } from '../lib/storage';
+import { lookupGtelpTerm } from '../data/gtelpDictionary';
 
 interface ExamViewProps {
   examSet: ExamSet;
@@ -36,6 +39,7 @@ interface ExamViewProps {
     examSet: ExamSet
   ) => void;
   onOpenPdfExport: (examSet: ExamSet) => void;
+  onSaveVocab: (item: Omit<SavedVocabItem, 'id' | 'savedAt' | 'mastered'>) => void;
   onExitExam: () => void;
 }
 
@@ -68,6 +72,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onUpdateExpectedListening,
   onCompleteExam,
   onOpenPdfExport,
+  onSaveVocab,
   onExitExam,
 }) => {
   const questions = examSet.questions;
@@ -104,6 +109,19 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'flagged'>(
     'all'
   );
+  const [capturedVocab, setCapturedVocab] = useState<{
+    term: string;
+    meaning: string;
+    contextSentence: string;
+    sourceLabel: string;
+  } | null>(null);
+
+  const examAreaRef = useRef<HTMLDivElement | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({
+    time: 0,
+    x: 0,
+    y: 0,
+  });
 
   // Reset state if examSet changes
   useEffect(() => {
@@ -170,10 +188,79 @@ export const ExamView: React.FC<ExamViewProps> = ({
   };
 
   const toggleSentenceHighlight = (sentenceKey: string) => {
+    const sel = window.getSelection()?.toString().trim();
+    if (sel && sel.length >= 2) return;
     setHighlightedSentences((prev) => ({
       ...prev,
       [sentenceKey]: !prev[sentenceKey],
     }));
+  };
+
+  const captureTextSelection = (fallbackContext?: string) => {
+    const selection = window.getSelection();
+    const raw = selection?.toString().trim() ?? '';
+    if (!raw || raw.length < 2 || raw.length > 75) return;
+    // Only capture English words/idioms (contains at least 2 Latin letters)
+    if (!/[A-Za-z]{2,}/.test(raw)) return;
+
+    const cleaned = raw
+      .replace(/^[^A-Za-z]+|[^A-Za-z'-]+$/g, '')
+      .replace(/\s+/g, ' ');
+    if (cleaned.length < 2) return;
+
+    const q = activeQuestionRef.current;
+    const anchorText = selection?.anchorNode?.textContent?.trim() ?? '';
+    const context =
+      fallbackContext ||
+      (anchorText.length > cleaned.length ? anchorText : q?.prompt ?? '');
+
+    const sourceLabel = q
+      ? `${q.section === 'grammar' ? '문법' : '독해'} Q${q.number}`
+      : '실전 CBT';
+
+    setCapturedVocab({
+      term: cleaned,
+      meaning: lookupGtelpTerm(cleaned),
+      contextSentence: context.replace(/\*\*/g, '').slice(0, 260),
+      sourceLabel,
+    });
+  };
+
+  // Listen to mobile & desktop selection changes inside the exam area
+  useEffect(() => {
+    let debounceTimer: number | undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) return;
+        const container = examAreaRef.current;
+        if (!container || !sel.anchorNode || !container.contains(sel.anchorNode)) {
+          return;
+        }
+        captureTextSelection();
+      }, 220);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      window.clearTimeout(debounceTimer);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
+  }, []);
+
+  const handleTouchDoubleTap = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const now = Date.now();
+    const prev = lastTapRef.current;
+    const isDoubleTap =
+      now - prev.time < 340 &&
+      Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y) < 36;
+    lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
+
+    if (isDoubleTap) {
+      window.setTimeout(() => captureTextSelection(), 80);
+    }
   };
 
   // Keyboard shortcuts: 1-4 select choice, ArrowLeft/ArrowRight navigate, F toggle flag
@@ -515,7 +602,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
       )}
 
       {/* Main CBT Area: Split-Screen for Reading, Centered Single for Grammar */}
-      <div className={currentPassage ? 'cbt-split' : 'cbt-single'}>
+      <div
+        ref={examAreaRef}
+        className={currentPassage ? 'cbt-split' : 'cbt-single'}
+        onMouseUp={() => captureTextSelection()}
+        onDoubleClick={() => captureTextSelection()}
+        onTouchEnd={handleTouchDoubleTap}
+      >
         {/* Left: Reading Passage Pane */}
         {currentPassage && (
           <article
@@ -683,19 +776,46 @@ export const ExamView: React.FC<ExamViewProps> = ({
             })}
           </div>
 
-          {/* Post-submit Korean Formula Explanation */}
+          {/* Post-submit Korean 4-Part Evidence-Based Explanation */}
           {submittedRecord && (
             <div className="explain-box">
               <div>
                 <span className="formula-pill">핵심 공식 · {currentQuestion.formulaRule}</span>
               </div>
-              <div style={{ fontSize: '0.92rem', color: '#1e293b' }}>
+              <div style={{ fontSize: '0.93rem', color: '#0f172a' }}>
                 <strong>정답: ({CHOICE_LETTERS[currentQuestion.answerIndex]})</strong>{' '}
                 {currentQuestion.choices[currentQuestion.answerIndex]}
               </div>
-              <div style={{ fontSize: '0.9rem', color: '#334155' }}>
-                {currentQuestion.explanation}
+              {currentQuestion.clueWords && (
+                <div
+                  style={{
+                    fontSize: '0.86rem',
+                    background: '#eff6ff',
+                    color: '#1e3a8a',
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    fontWeight: 600,
+                  }}
+                >
+                  <strong>정답 근거 단서:</strong> {currentQuestion.clueWords}
+                </div>
+              )}
+              <div style={{ fontSize: '0.9rem', color: '#1e293b' }}>
+                <strong>정답 이유:</strong> {currentQuestion.explanation}
               </div>
+              {currentQuestion.distractorAnalysis && (
+                <div
+                  style={{
+                    fontSize: '0.86rem',
+                    color: '#7f1d1d',
+                    background: '#fef2f2',
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                  }}
+                >
+                  <strong>오답 소거 분석:</strong> {currentQuestion.distractorAnalysis}
+                </div>
+              )}
               {currentQuestion.translation && (
                 <div
                   style={{
@@ -775,10 +895,69 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <span>
               <span className="kbd">F</span> 재검토 플래그
             </span>
-            <span>선택지 우클릭: 소거법</span>
+            <span>단어·숙어 더블탭/드래그: 단어장 저장</span>
           </div>
         </section>
       </div>
+
+      {/* Floating Double-Tap / Drag Vocabulary Capture Bar */}
+      {capturedVocab && (
+        <div className="vocab-capture-bar no-print">
+          <div className="row-between" style={{ marginBottom: 8 }}>
+            <div className="row-wrap">
+              <span className="badge badge-blue">단어장 스크랩</span>
+              <strong style={{ fontSize: '1rem', color: '#0f172a' }}>
+                {capturedVocab.term}
+              </strong>
+              <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                ({capturedVocab.sourceLabel})
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setCapturedVocab(null)}
+              aria-label="닫기"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="row-wrap" style={{ alignItems: 'stretch' }}>
+            <input
+              className="input"
+              style={{ flex: 1, minWidth: 180, padding: '8px 10px', fontSize: '0.88rem' }}
+              placeholder="뜻 자동 조회됨 · 직접 입력/수정 가능"
+              value={capturedVocab.meaning}
+              onChange={(e) =>
+                setCapturedVocab((prev) =>
+                  prev ? { ...prev, meaning: e.target.value } : null
+                )
+              }
+            />
+            <a
+              href={`https://en.dict.naver.com/#/search?query=${encodeURIComponent(
+                capturedVocab.term
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-secondary btn-sm"
+            >
+              네이버 사전
+            </a>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                onSaveVocab(capturedVocab);
+                setCapturedVocab(null);
+              }}
+            >
+              <Plus size={14} /> 단어장 저장
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* OMR Answer Sheet Modal */}
       {showOmr && (
