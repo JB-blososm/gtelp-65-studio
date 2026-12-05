@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  Download,
   Play,
   RotateCcw,
   Trash2,
@@ -12,6 +13,7 @@ import { ALL_CATEGORIES } from '../data/builtinExam';
 interface WrongNoteViewProps {
   wrongNotes: Record<string, WrongNoteItem>;
   onRetryWrongNotes: (items: WrongNoteItem[]) => void;
+  onExportWrongPdf: (items: WrongNoteItem[]) => void;
   onToggleResolved: (questionId: string) => void;
   onDeleteWrongNote: (questionId: string) => void;
 }
@@ -21,6 +23,7 @@ const CHOICE_LETTERS = ['A', 'B', 'C', 'D'] as const;
 export const WrongNoteView: React.FC<WrongNoteViewProps> = ({
   wrongNotes,
   onRetryWrongNotes,
+  onExportWrongPdf,
   onToggleResolved,
   onDeleteWrongNote,
 }) => {
@@ -65,6 +68,13 @@ export const WrongNoteView: React.FC<WrongNoteViewProps> = ({
             </p>
           </div>
           <div className="row-wrap">
+            <button
+              className="btn btn-secondary"
+              disabled={filteredItems.length === 0}
+              onClick={() => onExportWrongPdf(filteredItems)}
+            >
+              <Download size={15} /> 오답 PDF 저장
+            </button>
             <button
               className="btn btn-primary"
               disabled={filteredItems.length === 0}

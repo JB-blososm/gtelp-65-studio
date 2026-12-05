@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Download,
   Key,
   Play,
   Sparkles,
@@ -17,6 +18,7 @@ interface AiStudioViewProps {
   onAddAiSet: (set: ExamSet) => void;
   onDeleteAiSet: (id: string) => void;
   onLaunchSet: (set: ExamSet) => void;
+  onOpenPdfExport: (set: ExamSet) => void;
   onGoToSettings: () => void;
 }
 
@@ -25,6 +27,7 @@ export const AiStudioView: React.FC<AiStudioViewProps> = ({
   onAddAiSet,
   onDeleteAiSet,
   onLaunchSet,
+  onOpenPdfExport,
   onGoToSettings,
 }) => {
   const weakest = useMemo(
@@ -342,6 +345,12 @@ export const AiStudioView: React.FC<AiStudioViewProps> = ({
                   </div>
                 </div>
                 <div className="row-wrap">
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onOpenPdfExport(set)}
+                  >
+                    <Download size={14} /> PDF
+                  </button>
                   <button
                     className="btn btn-primary btn-sm"
                     onClick={() => onLaunchSet(set)}

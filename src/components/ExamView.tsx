@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   EyeOff,
   FileText,
   Flag,
@@ -34,6 +35,7 @@ interface ExamViewProps {
     record: ExamRecord,
     examSet: ExamSet
   ) => void;
+  onOpenPdfExport: (examSet: ExamSet) => void;
   onExitExam: () => void;
 }
 
@@ -65,6 +67,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   expectedListeningScore,
   onUpdateExpectedListening,
   onCompleteExam,
+  onOpenPdfExport,
   onExitExam,
 }) => {
   const questions = examSet.questions;
@@ -91,6 +94,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   );
   const [paused, setPaused] = useState(false);
   const [showOmr, setShowOmr] = useState(false);
+  const [showCategoryHint, setShowCategoryHint] = useState(false);
   const [mobilePane, setMobilePane] = useState<'passage' | 'question'>(
     'question'
   );
@@ -369,6 +373,14 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
           <button
             className="btn btn-secondary btn-sm"
+            onClick={() => onOpenPdfExport(examSet)}
+            title="현재 시험지를 A4 PDF로 다운로드"
+          >
+            <Download size={14} /> PDF
+          </button>
+
+          <button
+            className="btn btn-secondary btn-sm"
             onClick={() => setShowOmr(true)}
           >
             <Grid size={14} /> OMR 답안지
@@ -566,7 +578,29 @@ export const ExamView: React.FC<ExamViewProps> = ({
           <div className="row-between">
             <div className="row-wrap">
               <span className="badge badge-slate">Q{currentQuestion.number}</span>
-              <span className="badge badge-blue">{currentQuestion.category}</span>
+              {submittedRecord || showCategoryHint ? (
+                <span className="badge badge-blue">{currentQuestion.category}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="badge badge-slate"
+                  style={{ border: '1px dashed #cbd5e1', cursor: 'pointer' }}
+                  onClick={() => setShowCategoryHint(true)}
+                  title="실전 모드에서는 유형이 숨겨집니다. 클릭 시 유형 힌트 표시"
+                >
+                  {currentQuestion.section === 'grammar' ? '문법 (유형 숨김)' : '독해·어휘 (유형 숨김)'}
+                </button>
+              )}
+              {!submittedRecord && showCategoryHint && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+                  onClick={() => setShowCategoryHint(false)}
+                >
+                  힌트 숨기기
+                </button>
+              )}
               {submittedRecord && (
                 <span
                   className={`badge ${

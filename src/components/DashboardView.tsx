@@ -5,7 +5,9 @@ import {
   BookOpen,
   Calendar,
   Clock,
+  Download,
   Play,
+  RefreshCw,
   Sliders,
   Sparkles,
   Target,
@@ -23,7 +25,12 @@ interface DashboardViewProps {
   state: AppState;
   onUpdateTargetDate: (date: string) => void;
   onUpdateExpectedListening: (score: number) => void;
-  onStartExam: (examSet: ExamSet, mode: 'full' | 'grammar' | 'reading') => void;
+  onStartExam: (
+    examSet: ExamSet,
+    mode: 'full' | 'grammar' | 'reading',
+    shuffleGrammar?: boolean
+  ) => void;
+  onOpenPdfExport: (examSet: ExamSet) => void;
   onGoToAiSniper: () => void;
   onGoToWrongNotes: () => void;
 }
@@ -33,6 +40,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateTargetDate,
   onUpdateExpectedListening,
   onStartExam,
+  onOpenPdfExport,
   onGoToAiSniper,
   onGoToWrongNotes,
 }) => {
@@ -138,23 +146,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="row-wrap">
           <button
             className="btn btn-emerald"
-            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'full')}
+            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'full', false)}
           >
             <Play size={16} /> 실전 모의고사 1회 풀세트 (54문항 · 60분)
           </button>
           <button
             className="btn btn-secondary"
             style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
-            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'grammar')}
+            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'grammar', false)}
           >
             <Zap size={16} /> 문법 26문항만 (20분)
           </button>
           <button
             className="btn btn-secondary"
             style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
-            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'reading')}
+            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'grammar', true)}
+            title="문법 26문항을 매번 새로운 랜덤 순서로 섞어 풉니다"
+          >
+            <RefreshCw size={15} /> 문법 랜덤 셔플
+          </button>
+          <button
+            className="btn btn-secondary"
+            style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
+            onClick={() => onStartExam(BUILTIN_EXAM_SET, 'reading', false)}
           >
             <BookOpen size={16} /> 독해·어휘 28문항만 (40분)
+          </button>
+          <button
+            className="btn btn-secondary"
+            style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', borderColor: 'rgba(255,255,255,0.34)' }}
+            onClick={() => onOpenPdfExport(BUILTIN_EXAM_SET)}
+          >
+            <Download size={15} /> PDF 시험지 다운로드
           </button>
           <button
             className="btn btn-secondary"
