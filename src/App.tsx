@@ -24,6 +24,7 @@ import {
   createDefaultState,
   loadAppState,
   saveAppState,
+  shuffleExamGrammarQuestions,
 } from './lib/storage';
 import {
   getCurrentSupabaseUser,
@@ -34,11 +35,13 @@ import { ExamView } from './components/ExamView';
 import { WrongNoteView } from './components/WrongNoteView';
 import { AiStudioView } from './components/AiStudioView';
 import { SettingsView } from './components/SettingsView';
+import { PdfExportModal } from './components/PdfExportModal';
 
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState>(() => loadAppState());
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [activeExamSet, setActiveExamSet] = useState<ExamSet>(BUILTIN_EXAM_SET);
+  const [pdfExportSet, setPdfExportSet] = useState<ExamSet | null>(null);
   const [supabaseUserId, setSupabaseUserId] = useState<string | null>(null);
   const [supabaseUserEmail, setSupabaseUserEmail] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -83,28 +86,33 @@ export const App: React.FC = () => {
 
   const handleStartExam = (
     baseSet: ExamSet,
-    mode: 'full' | 'grammar' | 'reading'
+    mode: 'full' | 'grammar' | 'reading',
+    shuffleGrammar = false
   ) => {
+    const preparedBase = shuffleGrammar
+      ? shuffleExamGrammarQuestions(baseSet)
+      : baseSet;
+
     if (mode === 'full') {
-      setActiveExamSet(baseSet);
+      setActiveExamSet(preparedBase);
     } else if (mode === 'grammar') {
-      const qs = baseSet.questions
+      const qs = preparedBase.questions
         .filter((q) => q.section === 'grammar')
         .map((q, idx) => ({ ...q, number: idx + 1 }));
       setActiveExamSet({
-        ...baseSet,
-        id: `${baseSet.id}-grammar`,
-        title: `${baseSet.title} — 문법 집중`,
+        ...preparedBase,
+        id: `${preparedBase.id}-grammar`,
+        title: `${baseSet.title} — 문법 집중${shuffleGrammar ? ' (랜덤 셔플)' : ''}`,
         questions: qs,
         passages: [],
       });
     } else {
-      const qs = baseSet.questions
+      const qs = preparedBase.questions
         .filter((q) => q.section === 'reading')
         .map((q, idx) => ({ ...q, number: idx + 1 }));
       setActiveExamSet({
-        ...baseSet,
-        id: `${baseSet.id}-reading`,
+        ...preparedBase,
+        id: `${preparedBase.id}-reading`,
         title: `${baseSet.title} — 독해·어휘 집중`,
         questions: qs,
       });
@@ -263,6 +271,7 @@ export const App: React.FC = () => {
               }))
             }
             onStartExam={handleStartExam}
+            onOpenPdfExport={(set) => setPdfExportSet(set)}
             onGoToAiSniper={() => setActiveTab('ai')}
             onGoToWrongNotes={() => setActiveTab('wrong')}
           />
@@ -279,6 +288,7 @@ export const App: React.FC = () => {
               }))
             }
             onCompleteExam={handleCompleteExam}
+            onOpenPdfExport={(set) => setPdfExportSet(set)}
             onExitExam={() => setActiveTab('dashboard')}
           />
         )}
@@ -287,6 +297,10 @@ export const App: React.FC = () => {
           <WrongNoteView
             wrongNotes={state.wrongNotes}
             onRetryWrongNotes={handleRetryWrongNotes}
+            onExportWrongPdf={(items) => {
+              if (items.length === 0) return;
+              setPdfExportSet(buildWrongRetryExamSet(items, 'G-TELP 오답노트 복습 시험지'));
+            }}
             onToggleResolved={(qid) =>
               updateState((prev) => {
                 const target = prev.wrongNotes[qid];
@@ -330,6 +344,7 @@ export const App: React.FC = () => {
               setActiveTab('exam');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onOpenPdfExport={(set) => setPdfExportSet(set)}
             onGoToSettings={() => setActiveTab('settings')}
           />
         )}
@@ -363,6 +378,14 @@ export const App: React.FC = () => {
           />
         )}
       </main>
+
+      {pdfExportSet && (
+        <PdfExportModal
+          examSet={pdfExportSet}
+          onClose={() => setPdfExportSet(null)}
+          onToast={showToast}
+        />
+      )}
 
       {/* Mobile Bottom Tab Bar */}
       <nav className="mobile-nav" aria-label="모바일 하단 메뉴">
