@@ -38,13 +38,19 @@ export interface Question {
   number: number;
   section: ExamSection;
   category: QuestionCategory;
+  /** Fine-grained sub-type used for exact official quota sampling (e.g. '과거진행', '가정법과거') */
+  subType?: string;
   passageId?: string;
   prompt: string;
   targetWord?: string;
   choices: [string, string, string, string];
   answerIndex: number; // 0..3
   formulaRule: string;
+  /** Key textual clues inside the prompt or passage that prove the answer */
+  clueWords?: string;
   explanation: string;
+  /** Explicit per-option elimination analysis for distractors */
+  distractorAnalysis?: string;
   translation: string;
   evidenceSentenceIds?: string[]; // e.g. "p1-0-2" (passageId-paraIdx-sentIdx)
 }
@@ -53,7 +59,7 @@ export interface ExamSet {
   id: string;
   title: string;
   subtitle: string;
-  source: 'builtin' | 'ai' | 'retry';
+  source: 'builtin' | 'ai' | 'retry' | 'random';
   createdAt: string;
   questions: Question[];
   passages: ReadingPassage[];
@@ -98,6 +104,35 @@ export interface WrongNoteItem {
   resolved: boolean;
 }
 
+export interface SavedVocabItem {
+  id: string;
+  term: string;
+  meaning: string;
+  contextSentence: string;
+  sourceLabel: string;
+  savedAt: string;
+  mastered: boolean;
+}
+
+export type NonFiniteGroup =
+  | 'to_only'
+  | 'ing_only'
+  | 'prep_to_ing'
+  | 'both_diff'
+  | 'obj_to_vs_bare';
+
+export interface NonFiniteVocabItem {
+  id: string;
+  group: NonFiniteGroup;
+  verb: string;
+  pattern: 'to V' | 'V-ing' | 'to V / V-ing' | 'O + to V / V원형';
+  meaning: string;
+  trapNote: string;
+  example: string;
+  exampleKo: string;
+  frequency: '최빈출' | '고빈출' | '함정필수';
+}
+
 export type AiProvider = 'gemini' | 'openai';
 
 export interface AiSettings {
@@ -121,9 +156,17 @@ export interface AppState {
   expectedListeningScore: number; // 0..100 default 40
   records: ExamRecord[];
   wrongNotes: Record<string, WrongNoteItem>;
+  savedVocab: SavedVocabItem[];
+  masteredNonFiniteIds: string[];
   aiSets: ExamSet[];
   aiSettings: AiSettings;
   supabaseSettings: SupabaseSettings;
 }
 
-export type AppTab = 'dashboard' | 'exam' | 'wrong' | 'ai' | 'settings';
+export type AppTab =
+  | 'dashboard'
+  | 'exam'
+  | 'vocab'
+  | 'wrong'
+  | 'ai'
+  | 'settings';

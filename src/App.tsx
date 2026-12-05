@@ -4,6 +4,7 @@ import {
   BookOpen,
   Cloud,
   CloudOff,
+  FileText,
   RotateCcw,
   Settings,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   ExamRecord,
   ExamSet,
   ReadingPassage,
+  SavedVocabItem,
   SupabaseSettings,
   WrongNoteItem,
 } from './types';
@@ -22,6 +24,7 @@ import { BUILTIN_EXAM_SET } from './data/builtinExam';
 import {
   buildWrongRetryExamSet,
   createDefaultState,
+  generateOfficialRandomExamSet,
   loadAppState,
   saveAppState,
   shuffleExamGrammarQuestions,
@@ -32,6 +35,7 @@ import {
 } from './lib/supabaseSync';
 import { DashboardView } from './components/DashboardView';
 import { ExamView } from './components/ExamView';
+import { VocabBookView } from './components/VocabBookView';
 import { WrongNoteView } from './components/WrongNoteView';
 import { AiStudioView } from './components/AiStudioView';
 import { SettingsView } from './components/SettingsView';
@@ -174,6 +178,41 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleStartOfficialRandom = (mode: 'full' | 'grammar') => {
+    const randomSet = generateOfficialRandomExamSet(mode);
+    setActiveExamSet(randomSet);
+    setActiveTab('exam');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast(
+      '실제 G-TELP 공식 비율(시제6·가정법6·준동사5·should3·조동사2·접속사2·관계사2) 랜덤 세트를 출제했습니다!'
+    );
+  };
+
+  const handleSaveVocab = (
+    draft: Omit<SavedVocabItem, 'id' | 'savedAt' | 'mastered'>
+  ) => {
+    const normalized = draft.term.trim().toLowerCase();
+    if (!normalized) return;
+    const exists = state.savedVocab.some(
+      (v) => v.term.trim().toLowerCase() === normalized
+    );
+    if (exists) {
+      showToast(`"${draft.term}"은(는) 이미 단어장에 저장되어 있습니다.`);
+      return;
+    }
+    const nextItem: SavedVocabItem = {
+      ...draft,
+      id: `voc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      savedAt: new Date().toISOString(),
+      mastered: false,
+    };
+    updateState((prev) => ({
+      ...prev,
+      savedVocab: [nextItem, ...prev.savedVocab],
+    }));
+    showToast(`"${draft.term}"을(를) 나만의 단어장에 저장했습니다.`);
+  };
+
   const handleRetryWrongNotes = (items: WrongNoteItem[]) => {
     if (items.length === 0) return;
     const retrySet = buildWrongRetryExamSet(items);
@@ -195,13 +234,19 @@ export const App: React.FC = () => {
     { id: 'dashboard', label: '대시보드', icon: <BarChart3 size={17} /> },
     { id: 'exam', label: '실전 CBT', icon: <BookOpen size={17} /> },
     {
+      id: 'vocab',
+      label: '단어장',
+      icon: <FileText size={17} />,
+      badge: state.savedVocab.filter((v) => !v.mastered).length,
+    },
+    {
       id: 'wrong',
       label: '오답노트',
       icon: <RotateCcw size={17} />,
       badge: unresolvedWrongCount,
     },
-    { id: 'ai', label: 'AI 맞춤생성', icon: <Sparkles size={17} /> },
-    { id: 'settings', label: '설정·동기화', icon: <Settings size={17} /> },
+    { id: 'ai', label: 'AI 생성', icon: <Sparkles size={17} /> },
+    { id: 'settings', label: '설정', icon: <Settings size={17} /> },
   ];
 
   return (
@@ -271,7 +316,9 @@ export const App: React.FC = () => {
               }))
             }
             onStartExam={handleStartExam}
+            onStartOfficialRandom={handleStartOfficialRandom}
             onOpenPdfExport={(set) => setPdfExportSet(set)}
+            onGoToVocab={() => setActiveTab('vocab')}
             onGoToAiSniper={() => setActiveTab('ai')}
             onGoToWrongNotes={() => setActiveTab('wrong')}
           />
@@ -289,7 +336,50 @@ export const App: React.FC = () => {
             }
             onCompleteExam={handleCompleteExam}
             onOpenPdfExport={(set) => setPdfExportSet(set)}
+            onSaveVocab={handleSaveVocab}
             onExitExam={() => setActiveTab('dashboard')}
+          />
+        )}
+
+        {activeTab === 'vocab' && (
+          <VocabBookView
+            savedVocab={state.savedVocab}
+            masteredNonFiniteIds={state.masteredNonFiniteIds}
+            onAddVocab={handleSaveVocab}
+            onUpdateVocabMeaning={(id, meaning) =>
+              updateState((prev) => ({
+                ...prev,
+                savedVocab: prev.savedVocab.map((v) =>
+                  v.id === id ? { ...v, meaning } : v
+                ),
+              }))
+            }
+            onToggleVocabMastered={(id) =>
+              updateState((prev) => ({
+                ...prev,
+                savedVocab: prev.savedVocab.map((v) =>
+                  v.id === id ? { ...v, mastered: !v.mastered } : v
+                ),
+              }))
+            }
+            onDeleteVocab={(id) =>
+              updateState((prev) => ({
+                ...prev,
+                savedVocab: prev.savedVocab.filter((v) => v.id !== id),
+              }))
+            }
+            onToggleNonFiniteMastered={(id) =>
+              updateState((prev) => {
+                const exists = prev.masteredNonFiniteIds.includes(id);
+                return {
+                  ...prev,
+                  masteredNonFiniteIds: exists
+                    ? prev.masteredNonFiniteIds.filter((x) => x !== id)
+                    : [...prev.masteredNonFiniteIds, id],
+                };
+              })
+            }
+            onToast={showToast}
           />
         )}
 

@@ -178,8 +178,8 @@ textarea {
 
 .mobile-nav-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
 }
 
 .mobile-nav-btn {
@@ -188,12 +188,12 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 6px 4px;
+  padding: 6px 2px;
   border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--ink-muted);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -899,6 +899,26 @@ textarea {
   font-size: 0.88rem;
   font-weight: 600;
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.28);
+}
+
+.vocab-capture-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 24px;
+  z-index: 65;
+  width: min(680px, calc(100vw - 24px));
+  background: #ffffff;
+  border: 2px solid #2563eb;
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+}
+
+@media (max-width: 768px) {
+  .vocab-capture-bar {
+    bottom: 72px;
+  }
 }
 
 /* Responsive Breakpoints */
