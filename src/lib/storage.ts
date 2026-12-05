@@ -320,3 +320,48 @@ export function computeDDay(targetDateStr: string): number {
   const targetMid = new Date(parts[0], parts[1] - 1, parts[2]);
   return Math.round((targetMid.getTime() - todayMid.getTime()) / (1000 * 60 * 60 * 24));
 }
+
+/**
+ * 문법 문항을 매번 새로운 실전 랜덤 순서로 섞되,
+ * 가능하면 같은 문법 유형이 연속으로 나오지 않도록 배치합니다.
+ */
+export function shuffleExamGrammarQuestions(examSet: ExamSet): ExamSet {
+  const grammarQs = examSet.questions.filter((q) => q.section === 'grammar');
+  const readingQs = examSet.questions.filter((q) => q.section === 'reading');
+
+  if (grammarQs.length <= 1) return examSet;
+
+  // Fisher-Yates shuffle with adjacent-category avoidance (best of 25 tries)
+  let bestOrder = [...grammarQs];
+  let bestAdjacentDuplicates = Number.POSITIVE_INFINITY;
+
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const candidate = [...grammarQs];
+    for (let i = candidate.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = candidate[i];
+      candidate[i] = candidate[j];
+      candidate[j] = tmp;
+    }
+    let dup = 0;
+    for (let i = 1; i < candidate.length; i++) {
+      if (candidate[i].category === candidate[i - 1].category) dup += 1;
+    }
+    if (dup < bestAdjacentDuplicates) {
+      bestAdjacentDuplicates = dup;
+      bestOrder = candidate;
+      if (dup === 0) break;
+    }
+  }
+
+  const combined = [...bestOrder, ...readingQs].map((q, idx) => ({
+    ...q,
+    number: idx + 1,
+  }));
+
+  return {
+    ...examSet,
+    id: `${examSet.id}-shuffled-${Date.now()}`,
+    questions: combined,
+  };
+}
